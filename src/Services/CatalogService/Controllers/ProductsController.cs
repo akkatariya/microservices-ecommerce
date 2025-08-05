@@ -1,12 +1,13 @@
-﻿using CatalogService.Models;
+using CatalogService.Models;
 using CatalogService.Services;
-using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CatalogService.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class ProductsController : ControllerBase
     {
         private readonly IProductService _service;
@@ -17,6 +18,7 @@ namespace CatalogService.Controllers
         }
 
         [HttpGet]
+        [AllowAnonymous] // Allow anonymous access to view products
         public async Task<ActionResult<IEnumerable<Product>>> GetAll()
         {
             var products = await _service.GetAllAsync();
@@ -24,6 +26,7 @@ namespace CatalogService.Controllers
         }
 
         [HttpGet("{id}")]
+        [AllowAnonymous] // Allow anonymous access to view individual products
         public async Task<ActionResult<Product>> Get(int id)
         {
             var product = await _service.GetByIdAsync(id);
