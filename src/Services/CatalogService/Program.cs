@@ -1,5 +1,4 @@
 using CatalogService.Data;
-using CatalogService.Models;
 using CatalogService.Repositories;
 using CatalogService.Services;
 using CatalogService.Validators;
@@ -7,31 +6,79 @@ using FluentValidation;
 using FluentValidation.AspNetCore;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SharedInfrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
-Console.WriteLine($"Running in {builder.Environment.EnvironmentName} environment");
+// Add shared infrastructure
+builder.Host.UseSharedLogging();
 
-// Add services to the container.
+var connectionString = builder.Configuration.GetConnectionString("CatalogDb");
+
+builder.Services.AddSharedInfrastructure(
+    builder.Configuration,
+    serviceName: "CatalogService",
+    connectionString: connectionString,
+    includeAuthentication: true);
+
+// Add database context
 builder.Services.AddDbContext<CatalogDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("CatalogDb")));
+    options.UseSqlServer(connectionString));
 
-
-
-
+// Add controllers
 builder.Services.AddControllers();
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+
+// Add API explorer and Swagger
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo
+    {
+        Title = "Catalog API",
+        Version = "v1",
+        Description = "Production-grade Catalog API for eCommerce Microservices",
+        Contact = new Microsoft.OpenApi.Models.OpenApiContact
+        {
+            Name = "Development Team",
+            Email = "dev@ecommerce.com"
+        }
+    });
 
+    // Add JWT authentication to Swagger
+    options.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+    {
+        Description = "JWT Authorization header using the Bearer scheme. Example: \"Authorization: Bearer {token}\"",
+        Name = "Authorization",
+        In = Microsoft.OpenApi.Models.ParameterLocation.Header,
+        Type = Microsoft.OpenApi.Models.SecuritySchemeType.ApiKey,
+        Scheme = "Bearer"
+    });
 
+    options.AddSecurityRequirement(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
+    {
+        {
+            new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+            {
+                Reference = new Microsoft.OpenApi.Models.OpenApiReference
+                {
+                    Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
+                    Id = "Bearer"
+                }
+            },
+            new string[] {}
+        }
+    });
+});
+
+// Add application services
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
 builder.Services.AddScoped<IProductService, ProductService>();
 
+// Add FluentValidation
 builder.Services.AddValidatorsFromAssemblyContaining<ProductValidator>();
-
 builder.Services.AddFluentValidationAutoValidation();
-builder.Services.AddValidatorsFromAssemblyContaining<ProductValidator>();
 
+// Configure API behavior
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
     options.InvalidModelStateResponseFactory = context =>
@@ -40,46 +87,16 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
             .Where(e => e.Value.Errors.Count > 0)
             .Select(e => new { Field = e.Key, Error = e.Value.Errors.First().ErrorMessage });
 
-        return new BadRequestObjectResult(errors);
+        return new BadRequestObjectResult(new { Errors = errors });
     };
 });
 
-builder.Services.AddSwaggerGen(options =>
-{
-    options.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo
-    {
-        Title = "Catalog API",
-        Version = "v1",
-        Description = "Microservices-based Catalog API for eCommerce POC",
-        Contact = new Microsoft.OpenApi.Models.OpenApiContact
-        {
-            Name = "Alpesh",
-            Email = "alpesh@example.com",
-            Url = new Uri("https://yourportfolio.com")
-        }
-    });
-});
-
-var allowedOrigins = "_allowedOrigins";
-
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy(name: allowedOrigins,
-        policy =>
-        {
-            policy.WithOrigins(
-                "http://localhost:4200",         // Angular dev server
-                "https://yourfrontend.com"       // Production frontend
-            )
-            .AllowAnyHeader()
-            .AllowAnyMethod();
-        });
-});
-
-
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+// Use shared infrastructure middleware
+app.UseSharedInfrastructure();
+
+// Configure the HTTP request pipeline
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -90,12 +107,7 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-
 app.UseHttpsRedirection();
-
-app.UseCors(allowedOrigins);
-
-app.UseAuthorization();
 
 app.MapControllers();
 
