@@ -37,8 +37,8 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
     options.InvalidModelStateResponseFactory = context =>
     {
         var errors = context.ModelState
-            .Where(e => e.Value.Errors.Count > 0)
-            .Select(e => new { Field = e.Key, Error = e.Value.Errors.First().ErrorMessage });
+            .Where(e => e.Value?.Errors.Count > 0)
+            .Select(e => new { Field = e.Key, Error = e.Value?.Errors.First().ErrorMessage });
 
         return new BadRequestObjectResult(errors);
     };
@@ -59,6 +59,10 @@ builder.Services.AddSwaggerGen(options =>
         }
     });
 });
+
+// Add Health Checks
+builder.Services.AddHealthChecks()
+    .AddSqlServer(builder.Configuration.GetConnectionString("CatalogDb")!);
 
 var allowedOrigins = "_allowedOrigins";
 
@@ -98,5 +102,16 @@ app.UseCors(allowedOrigins);
 app.UseAuthorization();
 
 app.MapControllers();
+
+// Map Health Check endpoints
+app.MapHealthChecks("/health");
+app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready")
+});
+app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = _ => false
+});
 
 app.Run();
